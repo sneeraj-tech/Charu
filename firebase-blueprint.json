@@ -1,0 +1,384 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile and reading preferences for an authenticated CHARU user. Does not hold mutable coin balances.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["hi", "en"]
+        },
+        "readerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "preferredLanguage",
+        "readerName",
+        "role",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WalletMirror": {
+      "title": "WalletMirror",
+      "description": "Read-only mirror of a user coin balance. Users may never write to their own balance.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "balance": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "balance", "updatedAt"]
+    },
+    "TransactionRecord": {
+      "title": "TransactionRecord",
+      "description": "Immutable audit record of coin credits, debits, failed payments, and admin adjustments.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["welcome_bonus", "chat_debit", "credit_upi", "payment_failed", "admin_adjustment"]
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "balanceAfter": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "failed", "pending"]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["system", "upi"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "type", "amount", "balanceAfter", "status", "description", "mode", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Private interactive story session state for a single user and story.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storyId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["hi", "en"]
+        },
+        "friendLinesUsed": {
+          "type": "integer"
+        },
+        "currentMood": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "sceneLocation": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "lastMessagePreview": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "messageCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "storyId",
+        "language",
+        "friendLinesUsed",
+        "currentMood",
+        "sceneLocation",
+        "lastMessagePreview",
+        "messageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message turn inside a user's private story conversation.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "conversationId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storyId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "character", "narration"]
+        },
+        "speaker": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "language": {
+          "type": "string",
+          "enum": ["hi", "en"]
+        },
+        "clientSeq": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "conversationId",
+        "storyId",
+        "role",
+        "speaker",
+        "text",
+        "language",
+        "clientSeq",
+        "createdAt"
+      ]
+    },
+    "StoryCatalogItem": {
+      "title": "StoryCatalogItem",
+      "description": "Admin-managed interactive story metadata published to the library.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "synopsis": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "genre": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "setting": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "isFeatured": {
+          "type": "boolean"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "friendMaxLines": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "subtitle",
+        "synopsis",
+        "genre",
+        "setting",
+        "isFeatured",
+        "isActive",
+        "friendMaxLines",
+        "updatedAt"
+      ]
+    },
+    "CoinPackage": {
+      "title": "CoinPackage",
+      "description": "Admin-managed coin recharge package definition.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "priceInr": {
+          "type": "integer"
+        },
+        "coins": {
+          "type": "integer"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "priceInr", "coins", "description", "isActive", "sortOrder", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Explicit RBAC document granting admin access to a verified user ID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and preferences."
+    },
+    "/wallets/{userId}": {
+      "schema": { "$ref": "#/entities/WalletMirror" },
+      "description": "Read-only user coin balance mirror."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/TransactionRecord" },
+      "description": "Immutable transaction ledger records."
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Private story session state owned by userId."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Private message turns inside a story conversation."
+    },
+    "/stories/{storyId}": {
+      "schema": { "$ref": "#/entities/StoryCatalogItem" },
+      "description": "Interactive story catalog managed by admins."
+    },
+    "/coinPackages/{packageId}": {
+      "schema": { "$ref": "#/entities/CoinPackage" },
+      "description": "Coin recharge package catalog managed by admins."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Trusted admin role grants."
+    }
+  }
+}

@@ -1,0 +1,345 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable hardened primitives ---
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShortId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidLanguage(lang) {
+      return lang is string && (lang == 'hi' || lang == 'en');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'vermansm@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Entity Validation Blueprints (verbatim bounds from firebase-blueprint.json) ---
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'preferredLanguage',
+          'readerName', 'role', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL',
+          'preferredLanguage', 'readerName', 'role', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && isValidLanguage(data.preferredLanguage)
+        && data.readerName is string && data.readerName.size() >= 1 && data.readerName.size() <= 40
+        && data.role is string && (data.role == 'user' || data.role == 'admin')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWalletMirror(data, userId) {
+      return data.keys().hasAll(['uid', 'balance', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'balance', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.balance is int && data.balance >= 0 && data.balance <= 10000000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransactionRecord(data) {
+      return data.keys().hasAll([
+          'uid', 'type', 'amount', 'balanceAfter', 'status', 'description', 'mode', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'type', 'amount', 'balanceAfter', 'status', 'description', 'mode', 'createdAt'
+        ])
+        && isValidId(data.uid)
+        && data.type is string
+        && data.type in ['welcome_bonus', 'chat_debit', 'credit_upi', 'payment_failed', 'admin_adjustment']
+        && data.amount is int && data.amount >= -1000000 && data.amount <= 1000000
+        && data.balanceAfter is int && data.balanceAfter >= 0 && data.balanceAfter <= 10000000
+        && data.status is string
+        && data.status in ['completed', 'failed', 'pending']
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 200
+        && data.mode is string && (data.mode == 'system' || data.mode == 'upi')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidConversation(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'storyId', 'language', 'friendLinesUsed', 'currentMood',
+          'sceneLocation', 'lastMessagePreview', 'messageCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'storyId', 'language', 'friendLinesUsed', 'currentMood',
+          'sceneLocation', 'lastMessagePreview', 'messageCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && isValidShortId(data.storyId)
+        && isValidLanguage(data.language)
+        && data.friendLinesUsed is int && data.friendLinesUsed >= 0 && data.friendLinesUsed <= 30
+        && data.currentMood is string && data.currentMood.size() >= 1 && data.currentMood.size() <= 32
+        && data.sceneLocation is string && data.sceneLocation.size() >= 1 && data.sceneLocation.size() <= 80
+        && data.lastMessagePreview is string && data.lastMessagePreview.size() <= 180
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, userId, conversationId) {
+      return data.keys().hasAll([
+          'uid', 'conversationId', 'storyId', 'role', 'speaker',
+          'text', 'language', 'clientSeq', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'conversationId', 'storyId', 'role', 'speaker',
+          'text', 'language', 'clientSeq', 'createdAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && isValidId(data.conversationId)
+        && data.conversationId == conversationId
+        && isValidShortId(data.storyId)
+        && data.role is string && data.role in ['user', 'character', 'narration']
+        && data.speaker is string && data.speaker.size() >= 1 && data.speaker.size() <= 32
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 2000
+        && isValidLanguage(data.language)
+        && data.clientSeq is int && data.clientSeq >= 0 && data.clientSeq <= 1000000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStoryCatalogItem(data, storyId) {
+      return data.keys().hasAll([
+          'id', 'title', 'subtitle', 'synopsis', 'genre',
+          'setting', 'isFeatured', 'isActive', 'friendMaxLines', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'subtitle', 'synopsis', 'genre',
+          'setting', 'isFeatured', 'isActive', 'friendMaxLines', 'updatedAt'
+        ])
+        && isValidShortId(data.id)
+        && data.id == storyId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.subtitle is string && data.subtitle.size() <= 140
+        && data.synopsis is string && data.synopsis.size() <= 800
+        && data.genre is string && data.genre.size() <= 40
+        && data.setting is string && data.setting.size() <= 80
+        && data.isFeatured is bool
+        && data.isActive is bool
+        && data.friendMaxLines is int && data.friendMaxLines >= 0 && data.friendMaxLines <= 30
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoinPackage(data, packageId) {
+      return data.keys().hasAll([
+          'id', 'name', 'priceInr', 'coins', 'description', 'isActive', 'sortOrder', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'priceInr', 'coins', 'description', 'isActive', 'sortOrder', 'updatedAt'
+        ])
+        && isValidShortId(data.id)
+        && data.id == packageId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.priceInr is int && data.priceInr >= 1 && data.priceInr <= 100000
+        && data.coins is int && data.coins >= 1 && data.coins <= 1000000
+        && data.description is string && data.description.size() <= 140
+        && data.isActive is bool
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminGrant(data, userId) {
+      return data.keys().hasAll(['uid', 'grantedAt'])
+        && data.keys().hasOnly(['uid', 'grantedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.grantedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().role == 'user'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Owner updates reading preferences only
+          (isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'photoURL', 'preferredLanguage', 'readerName', 'updatedAt'
+            ]))
+          // Action: Admin updates profile or role
+          || isAdmin()
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /conversations/{conversationId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+        allow list: if isSignedIn() && isValidId(userId) && isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(conversationId)
+          && isValidConversation(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(conversationId)
+          && isValidConversation(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().storyId == existing().storyId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'language', 'friendLinesUsed', 'currentMood',
+            'sceneLocation', 'lastMessagePreview', 'messageCount', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(conversationId);
+
+        match /messages/{messageId} {
+          allow get: if isSignedIn()
+            && isValidId(userId)
+            && isValidId(conversationId)
+            && isValidId(messageId)
+            && isOwner(userId)
+            && get(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId)).data.uid == request.auth.uid;
+
+          allow list: if isSignedIn()
+            && isValidId(userId)
+            && isValidId(conversationId)
+            && isOwner(userId)
+            && resource.data.uid == request.auth.uid
+            && exists(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId));
+
+          allow create: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(conversationId)
+            && isValidId(messageId)
+            && isValidChatMessage(incoming(), userId, conversationId)
+            && incoming().createdAt == request.time
+            && getAfter(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId)).data.uid == request.auth.uid;
+
+          // Messages are immutable once recorded; story restart deletes them.
+          allow update: if false;
+
+          allow delete: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(conversationId)
+            && isValidId(messageId);
+        }
+      }
+    }
+
+    match /wallets/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(userId) && isValidWalletMirror(incoming(), userId) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(userId) && isValidWalletMirror(incoming(), userId) && incoming().uid == existing().uid && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /transactions/{txId} {
+      allow get: if isSignedIn() && isValidId(txId) && (
+        isAdmin() || (resource != null && existing().uid == request.auth.uid)
+      );
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isAdmin() && isValidId(txId) && isValidTransactionRecord(incoming()) && incoming().createdAt == request.time;
+      // Terminal state locking: only pending transactions may transition
+      allow update: if isAdmin()
+        && isValidId(txId)
+        && isValidTransactionRecord(incoming())
+        && existing().status == 'pending'
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'balanceAfter', 'description']);
+      allow delete: if false;
+    }
+
+    match /stories/{storyId} {
+      allow get: if isValidShortId(storyId) && (
+        isAdmin() || (resource != null && existing().isActive == true)
+      );
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isAdmin() && isValidShortId(storyId) && isValidStoryCatalogItem(incoming(), storyId) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidShortId(storyId) && isValidStoryCatalogItem(incoming(), storyId) && incoming().id == existing().id && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidShortId(storyId);
+    }
+
+    match /coinPackages/{packageId} {
+      allow get: if isValidShortId(packageId) && (
+        isAdmin() || (resource != null && existing().isActive == true)
+      );
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isAdmin() && isValidShortId(packageId) && isValidCoinPackage(incoming(), packageId) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidShortId(packageId) && isValidCoinPackage(incoming(), packageId) && incoming().id == existing().id && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidShortId(packageId);
+    }
+
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(userId) && isValidAdminGrant(incoming(), userId) && incoming().grantedAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "CHARU",
+  "description": "An intimate, mobile-first AI interactive story experience featuring She Hates Me — play in Roman Hindi or English with persistent memory and dynamic characters.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
